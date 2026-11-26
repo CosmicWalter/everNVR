@@ -2,7 +2,7 @@
 
 在浏览器里看家里的摄像头。everNVR以 Moonfire NVR 为录像后端，提供简体中文的实时预览、录像回放、MP4 下载和移动告警列表。
 
-**[打开 GitHub Pages](https://cosmicwalter.github.io/everNVR/)** · **[下载everNVR桥接程序](https://github.com/CosmicWalter/everNVR/releases/latest)**
+**[打开 GitHub Pages](https://cosmicwalter.github.io/everNVR/)** · **[桌面安装说明](docs/desktop.md)** · [旧版桥接下载](https://github.com/CosmicWalter/lan-camera-home/releases)
 
 首次打开会显示标有「演示」的合成画面。完成配对后，浏览器从本机桥接获取你家里的视频。录像写入 Moonfire 配置的本地磁盘，摄像头账号保持在 Moonfire 内。
 
@@ -17,7 +17,7 @@ everNVR 可以作为本机后台服务运行，浏览器关闭后由 Moonfire �
    - 如需低带宽预览，也可以配置并启用子码流。everNVR优先预览子码流。Moonfire v0.7.33 通过已启用录像的码流提供实时视频。
    - Moonfire 会按上游配置持续录像。everNVR显示录像配置和录像片段。 [Moonfire 安装指南](https://github.com/scottlamb/moonfire-nvr/blob/v0.7.33/guide/install.md)
 2. 为桥接准备 Moonfire 服务连接。按部署场景选择下面一种方式。
-3. 下载、解压对应平台的桥接程序，在运行浏览器的电脑上启动它。macOS 和 Linux 可以用终端执行 `./evernvr`，Windows 可在 PowerShell 执行 `.\evernvr.exe`。终端会显示本地控制台地址、端口和配对码。
+3. 按桌面安装说明安装和启动 everNVR。也可以从源码运行桥接程序，在运行浏览器的电脑上启动它。macOS 和 Linux 可以用终端执行 `./evernvr`，Windows 可在 PowerShell 执行 `.\evernvr.exe`。终端会显示本地控制台地址、端口和配对码。
 4. 使用新版桌面 Chrome 或 Edge 打开 GitHub Pages，点击「连接本地设备」，粘贴配对码。浏览器弹出本地网络访问提示时，选择允许。也可打开终端显示的本机控制台，使用同一个配对码。
 5. 在「实时预览」查看画面。在「录像回放」中按摄像头、码流和日期查询。点击「播放」或「下载」。
 
