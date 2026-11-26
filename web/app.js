@@ -529,6 +529,9 @@ function updateDevices() {
   $("devices-unpaired").hidden = !localDashboard || paired;
   $("devices-local").hidden = !paired;
   $("camera-write-panel").hidden = !paired || !session.setupEnabled;
+  $("camera-write-instructions").textContent = session?.managed
+    ? "选择录像目录和容量。保存后，everNVR 会短暂重启录像服务，使新摄像头生效。"
+    : "添加时请停止 Moonfire 录像服务，保持本机桥接运行。保存后重新启动 Moonfire。";
   $("devices-local-link").href = (session?.base || "http://127.0.0.1:8787") + "/#devices";
 }
 
@@ -692,7 +695,8 @@ function saveSetupCamera(event) {
     const storage = $("setup-storage").value;
     form.reset();
     $("setup-storage").value = storage;
-    status.textContent = "已保存并启用录像。启动 Moonfire 后即可预览。";
+    status.textContent = session?.managed ? "已保存并启用录像，可以查看预览。" : "已保存并启用录像。启动 Moonfire 后即可预览。";
+    $("setup-preview").textContent = session?.managed ? "查看实时预览" : "Moonfire 已启动，查看预览";
     $("setup-preview").hidden = false;
   });
 }
@@ -766,6 +770,7 @@ $("connect-form").addEventListener("submit", async event => {
       const setup = await request(active, "/api/setup/info", { signal, payload: {} })
         .then(response => response.json()).catch(() => undefined);
       active.setupEnabled = setup?.enabled === true;
+      active.managed = setup?.managed === true;
     }
     const inventory = await data(active, "/api/", signal).catch(error => {
       if (page !== "devices" || !active.setupEnabled || signal.aborted) throw error;

@@ -1,4 +1,4 @@
-module github.com/CosmicWalter/lan-camera-home
+module github.com/CosmicWalter/everNVR
 
 go 1.23.0
 

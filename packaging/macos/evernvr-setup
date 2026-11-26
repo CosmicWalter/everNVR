@@ -1,0 +1,43 @@
+#!/bin/sh
+set -eu
+data="$HOME/Library/Application Support/everNVR"
+recordings=${1:-"$data/recordings"}
+case "$recordings" in /*) ;; *) echo '请填写绝对录像目录'; exit 1;; esac
+test "$(id -u)" -ne 0 || { echo '请以当前桌面用户运行 evernvr-setup'; exit 1; }
+umask 077
+mkdir -p "$data" "$(dirname "$recordings")" "$HOME/Library/LaunchAgents"
+plist="$HOME/Library/LaunchAgents/io.evernvr.host.plist"
+xml() { printf '%s' "$1" | sed 's/\&/\&amp;/g;s/</\&lt;/g;s/>/\&gt;/g'; }
+if [ ! -f "$plist" ]; then
+  cat > "$plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>io.evernvr.host</string>
+<key>ProgramArguments</key><array>
+<string>/usr/local/lib/evernvr/evernvr</string><string>host</string>
+<string>-data</string><string>$(xml "$data")</string>
+<string>-recordings</string><string>$(xml "$recordings")</string>
+<string>-moonfire-bin</string><string>/usr/local/lib/evernvr/moonfire-nvr</string>
+</array>
+<key>EnvironmentVariables</key><dict><key>PATH</key><string>/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+<key>RunAtLoad</key><true/>
+<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+</dict></plist>
+PLIST
+fi
+domain="gui/$(id -u)"
+plutil -lint "$plist"
+launchctl print "$domain/io.evernvr.host" >/dev/null 2>&1 || launchctl bootstrap "$domain" "$plist"
+launchctl kickstart "$domain/io.evernvr.host" 2>/dev/null || true
+for i in $(seq 1 20); do
+  if code=$(/usr/local/lib/evernvr/evernvr pairing-code -data "$data" 2>/dev/null); then
+    printf '%s\n' "$code" | pbcopy
+    echo '配对码已复制，可在打开的网页中粘贴。'
+    open 'http://127.0.0.1:8787/#devices'
+    exit 0
+  fi
+  sleep 1
+done
+echo '录像服务未能启动，请检查录像目录权限和端口。'
+exit 1

@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' http://127.0.0.1:*; media-src 'self' blob: http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="dark">
   <meta name="description" content="家庭局域网摄像头的开源控制台，基于 Moonfire NVR。">
-  <title>家镜 · 家庭摄像头控制台</title>
+  <title>everNVR · 家庭摄像头控制台</title>
   <link rel="icon" href="./icon.png">
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./app.js"></script>
@@ -15,7 +15,7 @@
 <body>
   <a class="skip" href="#main">跳到内容</a>
   <aside class="sidebar">
-    <a class="identity" href="#live"><span class="logomark" data-icon="lens"></span><span><strong>家镜</strong><small>家庭摄像头控制台</small></span></a>
+    <a class="identity" href="#live"><span class="logomark" data-icon="lens"></span><span><strong>everNVR</strong><small>家庭摄像头控制台</small></span></a>
     <nav aria-label="控制台">
       <p class="nav-caption">工作台</p>
       <a href="#live" data-view="live"><span data-icon="camera"></span>实时预览</a>
@@ -28,7 +28,7 @@
         <span><strong>本地连接</strong><small id="local-state">等待连接</small></span>
         <span data-icon="settings"></span>
       </button>
-      <a class="source-link" href="https://github.com/CosmicWalter/lan-camera-home"><span data-icon="code"></span>开源项目</a>
+      <a class="source-link" href="https://github.com/CosmicWalter/everNVR"><span data-icon="code"></span>开源项目</a>
     </div>
   </aside>
   <div class="workspace">
@@ -84,7 +84,7 @@
         <div class="page-title">
           <div><h1 id="devices-heading">添加摄像头</h1><p>从 ONVIF 设备读取可用码流，再把所选地址添加到 Moonfire。</p></div>
           <div class="camera-actions">
-            <a class="secondary" href="https://github.com/CosmicWalter/lan-camera-home/blob/main/docs/vendor-sdk.md" target="_blank" rel="noopener">品牌 SDK 接入</a>
+            <a class="secondary" href="https://github.com/CosmicWalter/everNVR/blob/main/docs/vendor-sdk.md" target="_blank" rel="noopener">品牌 SDK 接入</a>
             <a class="secondary" href="#live">回到预览</a>
           </div>
         </div>
@@ -92,7 +92,7 @@
           <h2>打开本机控制台</h2>
           <p>在本机页面里搜索摄像头并输入 ONVIF 账号。</p>
           <a id="devices-local-link" class="primary" href="http://127.0.0.1:8787/#devices" target="_blank" rel="noopener">打开本机设备页</a>
-          <a href="https://github.com/CosmicWalter/lan-camera-home#添加-onvif-摄像头">查看接入步骤</a>
+          <a href="https://github.com/CosmicWalter/everNVR#添加-onvif-摄像头">查看接入步骤</a>
         </div>
         <div id="devices-unpaired" class="device-section" hidden>
           <h2>配对本机桥接</h2>
@@ -124,11 +124,11 @@
             <p id="onvif-model"></p>
             <p>建议选择 H.264 码流。</p>
             <div id="profile-results"></div>
-            <a href="https://github.com/CosmicWalter/lan-camera-home#添加-onvif-摄像头" target="_blank" rel="noopener">查看 Moonfire 配置步骤</a>
+            <a href="https://github.com/CosmicWalter/everNVR#添加-onvif-摄像头" target="_blank" rel="noopener">查看 Moonfire 配置步骤</a>
           </section>
           <section id="camera-write-panel" class="device-section" hidden aria-labelledby="camera-write-heading">
             <h2 id="camera-write-heading">保存到 Moonfire</h2>
-            <p>添加时请停止 Moonfire 录像服务，保持本机桥接运行。保存后重新启动 Moonfire。</p>
+            <p id="camera-write-instructions">添加时请停止 Moonfire 录像服务，保持本机桥接运行。保存后重新启动 Moonfire。</p>
             <form id="camera-write-form">
               <label>摄像头名称<input id="setup-camera-name" required maxlength="48" placeholder="例如 前门"></label>
               <label>主码流 RTSP<input id="setup-main" required maxlength="2048" placeholder="rtsp://192.168.1.50/live" spellcheck="false"></label>
@@ -152,9 +152,9 @@
   <dialog id="setup-dialog" aria-labelledby="setup-heading">
     <div class="dialog-top"><span class="metric-icon mint" data-icon="link"></span><button type="button" class="icon-button" data-close aria-label="关闭"><span data-icon="close"></span></button></div>
     <h2 id="setup-heading">连接本地设备</h2>
-    <p>在运行浏览器的电脑上启动家镜桥接。Moonfire 可以运行在同一台电脑，或通过 SSH 转发连接家里的录像服务器。</p>
+    <p>在运行浏览器的电脑上启动everNVR桥接。Moonfire 可以运行在同一台电脑，或通过 SSH 转发连接家里的录像服务器。</p>
     <ol class="setup-steps">
-      <li><a href="https://github.com/CosmicWalter/lan-camera-home/releases/latest" target="_blank" rel="noopener">下载桥接程序</a>并启动。<a href="https://github.com/CosmicWalter/lan-camera-home#快速开始" target="_blank" rel="noopener">查看安装步骤</a></li>
+      <li><a href="https://github.com/CosmicWalter/everNVR/releases/latest" target="_blank" rel="noopener">下载桥接程序</a>并启动。<a href="https://github.com/CosmicWalter/everNVR#快速开始" target="_blank" rel="noopener">查看安装步骤</a></li>
       <li>输入终端显示的配对码。浏览器提示访问本地网络时，选择允许。</li>
     </ol>
     <form id="connect-form">

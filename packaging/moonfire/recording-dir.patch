@@ -1,0 +1,25 @@
+diff --git a/server/src/cmds/init.rs b/server/src/cmds/init.rs
+index 94a381a..badd1cc 100644
+--- a/server/src/cmds/init.rs
++++ b/server/src/cmds/init.rs
+@@ -15,0 +16,4 @@ pub struct Args {
++
++    /// Registers a recording directory if the database has none.
++    #[bpaf(long("recordings-dir"), argument("PATH"), optional)]
++    recordings_dir: Option<PathBuf>,
+@@ -25 +29 @@ pub fn run(args: Args) -> Result<i32, Error> {
+-        return Ok(0);
++        return add_recording_dir(conn, args.recordings_dir);
+@@ -41,0 +46,12 @@ pub fn run(args: Args) -> Result<i32, Error> {
++    add_recording_dir(conn, args.recordings_dir)
++}
++
++fn add_recording_dir(conn: rusqlite::Connection, dir: Option<PathBuf>) -> Result<i32, Error> {
++    if let Some(path) = dir {
++        let recorder = db::Database::new(base::clock::RealClocks {}, conn, true)?;
++        let has_dirs = !recorder.lock().sample_file_dirs_by_id().is_empty();
++        if !has_dirs {
++            let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
++            rt.block_on(recorder.add_sample_file_dir(path))?;
++        }
++    }

@@ -49,6 +49,7 @@ type bridge struct {
 	ws                  websocket.Dialer
 	static              http.Handler
 	setup               *cameraSetup
+	managed             *managedHost
 }
 
 func token() string {
@@ -67,6 +68,10 @@ func main() {
 	if len(os.Args) > 1 {
 		var run func([]string) error
 		switch os.Args[1] {
+		case "host":
+			run = runHost
+		case "pairing-code":
+			run = runPairingCode
 		case "onvif-events":
 			run = runONVIFEvents
 		case "sdk-events":
@@ -111,7 +116,7 @@ func main() {
 	if err != nil {
 		log.Fatal("无法监听本机端口，请检查端口占用")
 	}
-	fmt.Printf("本机控制台  http://%s/\nGitHub Pages  %s/lan-camera-home/\n配对码  %s\n", address, pagesOrigin, b.token)
+	fmt.Printf("本机控制台  http://%s/\nGitHub Pages  %s/everNVR/\n配对码  %s\n", address, pagesOrigin, b.token)
 	server := &http.Server{
 		Handler: b, ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10,

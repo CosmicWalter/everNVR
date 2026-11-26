@@ -238,20 +238,24 @@ func (b *bridge) serveCameraSetup(w http.ResponseWriter, r *http.Request, origin
 	}
 	w.Header().Set("Content-Type", "application/json")
 	if r.URL.Path == "/api/setup/info" {
-		json.NewEncoder(w).Encode(map[string]bool{"enabled": b.setup != nil})
+		json.NewEncoder(w).Encode(map[string]bool{"enabled": b.setup != nil, "managed": b.managed != nil})
 		return
 	}
 	if b.setup == nil {
 		http.Error(w, "请用 -setup-db 启用快捷配置", http.StatusFailedDependency)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	var err error
 	switch r.URL.Path {
 	case "/api/setup/storage":
 		var options []recordingFolder
-		options, err = b.setup.folders(ctx)
+		if b.managed != nil {
+			options = b.managed.folders
+		} else {
+			options, err = b.setup.folders(ctx)
+		}
 		if err == nil {
 			json.NewEncoder(w).Encode(options)
 		}
@@ -268,7 +272,11 @@ func (b *bridge) serveCameraSetup(w http.ResponseWriter, r *http.Request, origin
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		err = b.setup.create(ctx, form)
+		if b.managed != nil {
+			err = b.managed.addCamera(ctx, form)
+		} else {
+			err = b.setup.create(ctx, form)
+		}
 		if err == nil {
 			json.NewEncoder(w).Encode(map[string]bool{"saved": true})
 		}

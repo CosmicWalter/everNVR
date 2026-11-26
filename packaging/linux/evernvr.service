@@ -1,0 +1,19 @@
+[Unit]
+Description=everNVR home camera recorder
+After=network.target
+ConditionPathExists=/etc/evernvr/host.json
+
+[Service]
+Type=simple
+User=evernvr
+Group=evernvr
+UMask=0077
+ExecStart=/usr/lib/evernvr/evernvr host -settings /etc/evernvr/host.json -moonfire-bin /usr/lib/evernvr/moonfire-nvr
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=65
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
