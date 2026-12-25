@@ -1,0 +1,79 @@
+name: Verify published NAS release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Start Compose with the offline image
+        run: |
+          image=$(docker compose config --images)
+          tag=${image##*:}
+          docker compose pull
+          registry_id=$(docker image inspect "$image" --format '{{.Id}}')
+          curl -fLsS --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/v$tag/evernvr-amd64.tar.gz" |
+            docker image load
+          test "$(docker image inspect "$image" --format '{{.Id}}')" = "$registry_id"
+          docker compose up -d --pull never
+      - name: Record and play a synthetic camera stream
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          docker run -d --name evernvr-fixture --network host \
+            -e MTX_RTSPADDRESS=127.0.0.1:18554 -e MTX_RTSPTRANSPORTS=tcp \
+            -e MTX_RTMP=no -e MTX_HLS=no -e MTX_WEBRTC=no -e MTX_SRT=no \
+            bluenviron/mediamtx:1.23.0
+          base=http://127.0.0.1:8787
+          source=rtsp://127.0.0.1:18554/fixture
+          cookies="$RUNNER_TEMP/evernvr.cookies"
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$base/api/status" | jq -e .nas
+          curl -fsS "$base/" | grep -q 'manifest.webmanifest'
+          pairing=$(docker compose exec -T evernvr evernvr pairing-code -data /data)
+          echo "::add-mask::$pairing"
+          curl -fsS -X POST -H "Origin: $base" -H "Authorization: Bearer $pairing" -c "$cookies" "$base/api/session"
+          storage=$(curl -fsS -b "$cookies" -H "Origin: $base" -d '{}' "$base/api/setup/storage" | jq -er '.[0].id')
+          jq -n --arg source "$source" --argjson storage "$storage" \
+            '{name:"Synthetic camera",main:$source,storageId:$storage,retainGiB:1}' |
+            curl -fsS -b "$cookies" -H "Origin: $base" -H 'Content-Type: application/json' \
+              --data-binary @- "$base/api/setup/cameras" | jq -e .saved
+          camera=$(curl -fsS -b "$cookies" "$base/api/" | jq -er '.cameras[0].uuid')
+          camera_api="$base/api/cameras/$camera/main"
+          ffmpeg -nostdin -hide_banner -loglevel error -re -f lavfi -i 'testsrc2=size=320x180:rate=10' \
+            -an -c:v libx264 -tune zerolatency -g 10 -f rtsp -rtsp_transport tcp "$source" &
+          trap 'kill "$!" 2>/dev/null || true' EXIT
+          live="$RUNNER_TEMP/evernvr-live.bin"
+          curl -sS --max-time 25 -b "$cookies" "$camera_api/live.m4s" -o "$live" || test "$?" = 28
+          grep -aiq 'X-Video-Sample-Entry-Id:' "$live"
+
+          docker compose restart evernvr
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -b "$cookies" "$base/api/" |
+            jq -e --arg camera "$camera" '.cameras[0].uuid == $camera'
+          start=$(( ($(date +%s) - 300) * 90000 ))
+          end=$(( ($(date +%s) + 30) * 90000 ))
+          recording=$(curl -fsS -b "$cookies" \
+            "$camera_api/recordings?startTime90k=$start&endTime90k=$end&split90k=54000000" |
+            jq -er '.recordings[] | select(.growing != true and .firstUncommitted == null)
+              | . as $clip | ($clip.startId|tostring) + (if $clip.endId then "-" + ($clip.endId|tostring) else "" end)' |
+            sed -n '1p')
+          ticket=$(curl -fsSG -b "$cookies" --data-urlencode "path=/api/cameras/$camera/main/view.mp4" \
+            --data-urlencode "s=$recording" "$base/api/media-ticket" | jq -er .url)
+          curl -fsS "$base$ticket" -o "$RUNNER_TEMP/evernvr-playback.mp4"
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of json "$RUNNER_TEMP/evernvr-playback.mp4" |
+            jq -e '.streams[0].codec_name == "h264"'
+      - name: Stop test containers
+        if: always()
+        run: |
+          docker compose down --volumes
+          if docker container inspect evernvr-fixture >/dev/null 2>&1; then
+            docker stop evernvr-fixture
+            docker container rm evernvr-fixture
+          fi
