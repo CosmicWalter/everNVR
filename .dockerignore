@@ -8,3 +8,4 @@
 !packaging/
 !packaging/moonfire/
 !packaging/moonfire/recording-dir.patch
+!packaging/moonfire/flush-on-shutdown.patch

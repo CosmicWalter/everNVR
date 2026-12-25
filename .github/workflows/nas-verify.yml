@@ -40,7 +40,8 @@ jobs:
           source=rtsp://127.0.0.1:18554/fixture
           cookies="$RUNNER_TEMP/evernvr.cookies"
           curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$base/api/status" | jq -e .nas
-          curl -fsS "$base/" | grep -q 'manifest.webmanifest'
+          curl -fsS "$base/" -o "$RUNNER_TEMP/evernvr.html"
+          grep -q 'manifest.webmanifest' "$RUNNER_TEMP/evernvr.html"
           pairing=$(docker compose exec -T evernvr evernvr pairing-code -data /data)
           echo "::add-mask::$pairing"
           curl -fsS -X POST -H "Origin: $base" -H "Authorization: Bearer $pairing" -c "$cookies" "$base/api/session"

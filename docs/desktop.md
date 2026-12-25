@@ -4,7 +4,7 @@
 
 ## 构建与安装
 
-在目标架构上准备 Go、Rust 1.91 或更新版本、C/C++ 编译器和 Git，再运行 `./packaging/build-host.sh dist/host`。配套 Moonfire 的修改在 `packaging/moonfire/recording-dir.patch`，构建固定到上游 v0.7.33 的提交。首次构建需要访问上游源码和依赖。
+在目标架构上准备 Go、Rust 1.91 或更新版本、C/C++ 编译器和 Git，再运行 `./packaging/build-host.sh dist/host`。`packaging/moonfire/` 中的补丁为上游 v0.7.33 增加录像目录初始化，并在正常退出时提交已完成的录像索引。首次构建需要访问上游源码和依赖。
 
 | 系统 | 构建及安装 |
 | --- | --- |

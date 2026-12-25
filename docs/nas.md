@@ -47,6 +47,6 @@ command: ["host", "-data", "/data", "-listen", "0.0.0.0", "-nas", "-port", "1878
 ## 从源码构建
 
 ```sh
-docker build -t ghcr.io/cosmicwalter/evernvr:0.7.0 .
+docker build -t ghcr.io/cosmicwalter/evernvr:0.7.1 .
 docker compose up -d
 ```

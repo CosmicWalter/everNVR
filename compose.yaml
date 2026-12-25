@@ -1,6 +1,6 @@
 services:
   evernvr:
-    image: ghcr.io/cosmicwalter/evernvr:0.7.0
+    image: ghcr.io/cosmicwalter/evernvr:0.7.1
     network_mode: host
     restart: unless-stopped
     stop_grace_period: 25s

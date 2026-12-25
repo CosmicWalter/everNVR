@@ -1,10 +1,11 @@
 FROM rust:1.93-trixie AS recorder
 RUN apt-get update && apt-get install -y --no-install-recommends clang && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
-COPY packaging/moonfire/recording-dir.patch /tmp/recording-dir.patch
+COPY packaging/moonfire/*.patch /tmp/
 RUN git clone --depth 1 --branch v0.7.33 https://github.com/scottlamb/moonfire-nvr.git . \
     && test "$(git rev-parse HEAD)" = 5e064ceb55875b3d92aaa09928e223eb0c1591c5 \
-    && git apply --unidiff-zero /tmp/recording-dir.patch
+    && git apply --unidiff-zero /tmp/recording-dir.patch \
+    && git apply /tmp/flush-on-shutdown.patch
 WORKDIR /src/server
 RUN cargo build --release --locked --bin moonfire-nvr --features rusqlite/bundled
 

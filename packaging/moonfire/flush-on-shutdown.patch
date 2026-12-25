@@ -1,0 +1,15 @@
+diff --git a/server/db/lifecycle.rs b/server/db/lifecycle.rs
+--- a/server/db/lifecycle.rs
++++ b/server/db/lifecycle.rs
+@@ -62,6 +62,11 @@ pub fn start_flusher<C: Clocks + Clone>(
+             async move {
+                 info!("starting");
+                 while flusher.iter(&mut rx).await {}
++                // The server has closed the sample directories by this point.
++                // Flush completed recordings before the runtime stops its HTTP tasks.
++                if let Err(err) = flusher.db.lock().flush("flusher shutdown") {
++                    error!(err = %err.chain(), "final database flush failed");
++                }
+                 info!("ending");
+             }
+             .instrument(span),
