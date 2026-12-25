@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   verify:
     runs-on: ubuntu-24.04
@@ -49,21 +53,24 @@ jobs:
           camera_api="$base/api/cameras/$camera/main"
           ffmpeg -nostdin -hide_banner -loglevel error -re -f lavfi -i 'testsrc2=size=320x180:rate=10' \
             -an -c:v libx264 -tune zerolatency -g 10 -f rtsp -rtsp_transport tcp "$source" &
-          trap 'kill "$!" 2>/dev/null || true' EXIT
+          publisher=$!
+          trap 'kill "$publisher" 2>/dev/null || true' EXIT
           live="$RUNNER_TEMP/evernvr-live.bin"
-          curl -sS --max-time 25 -b "$cookies" "$camera_api/live.m4s" -o "$live" || test "$?" = 28
+          curl -s --max-time 25 -b "$cookies" "$camera_api/live.m4s" -o "$live" || test "$?" = 28
           grep -aiq 'X-Video-Sample-Entry-Id:' "$live"
+          kill -INT "$publisher"
+          wait "$publisher" || true
 
           docker compose restart evernvr
           curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -b "$cookies" "$base/api/" |
             jq -e --arg camera "$camera" '.cameras[0].uuid == $camera'
           start=$(( ($(date +%s) - 300) * 90000 ))
           end=$(( ($(date +%s) + 30) * 90000 ))
-          recording=$(curl -fsS -b "$cookies" \
-            "$camera_api/recordings?startTime90k=$start&endTime90k=$end&split90k=54000000" |
-            jq -er '.recordings[] | select(.growing != true and .firstUncommitted == null)
-              | . as $clip | ($clip.startId|tostring) + (if $clip.endId then "-" + ($clip.endId|tostring) else "" end)' |
-            sed -n '1p')
+          recordings=$(curl -fsS -b "$cookies" \
+            "$camera_api/recordings?startTime90k=$start&endTime90k=$end&split90k=54000000")
+          jq -e '.recordings | map({startId,endId,growing,firstUncommitted,videoSamples}) | select(length > 0)' <<<"$recordings"
+          recording=$(jq -er 'first(.recordings[] | select(.growing != true and .firstUncommitted == null))
+            | (.startId|tostring) + (if .endId != null then "-" + (.endId|tostring) else "" end)' <<<"$recordings")
           ticket=$(curl -fsSG -b "$cookies" --data-urlencode "path=/api/cameras/$camera/main/view.mp4" \
             --data-urlencode "s=$recording" "$base/api/media-ticket" | jq -er .url)
           curl -fsS "$base$ticket" -o "$RUNNER_TEMP/evernvr-playback.mp4"
