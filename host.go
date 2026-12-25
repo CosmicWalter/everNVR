@@ -128,6 +128,10 @@ func runHost(args []string) error {
 	data := flags.String("data", "", "录像主机数据目录")
 	recordings := flags.String("recordings", "", "录像目录，默认放在数据目录内")
 	moonfire := flags.String("moonfire-bin", "moonfire-nvr", "配套 Moonfire 录像程序")
+	listen := flags.String("listen", "127.0.0.1", "监听 IP")
+	nas := flags.Bool("nas", false, "启用 NAS 局域网控制台和手机配对")
+	tlsCert := flags.String("tls-cert", "", "NAS 控制台的 TLS 证书")
+	tlsKey := flags.String("tls-key", "", "NAS 控制台的 TLS 私钥")
 	port := flags.Int("port", 8787, "本机控制台端口")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -144,6 +148,12 @@ func runHost(args []string) error {
 	}
 	if settings.Recordings == "" {
 		settings.Recordings = filepath.Join(settings.Data, "recordings")
+	}
+	if net.ParseIP(*listen) == nil || (!*nas && *listen != "127.0.0.1") {
+		return errors.New("请指定有效的监听 IP。启用局域网访问需要 -nas")
+	}
+	if (*tlsCert == "") != (*tlsKey == "") || (*tlsCert != "" && !*nas) {
+		return errors.New("NAS HTTPS 需要同时指定 TLS 证书和私钥")
 	}
 	if !filepath.IsAbs(settings.Recordings) {
 		return errors.New("请指定绝对录像目录")
@@ -162,7 +172,7 @@ func runHost(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	address := net.JoinHostPort("127.0.0.1", strconv.Itoa(*port))
+	address := net.JoinHostPort(*listen, strconv.Itoa(*port))
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		return errors.New("控制台端口已被占用，请先停止旧版桥接")
@@ -193,6 +203,7 @@ func runHost(args []string) error {
 	if err != nil {
 		return err
 	}
+	b.nas = *nas
 	b.setup, err = openCameraSetup(database, binary)
 	if err != nil {
 		return err
@@ -217,9 +228,23 @@ func runHost(args []string) error {
 	}
 	server := &http.Server{Handler: b, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	failed := make(chan error, 1)
-	go func() { failed <- server.Serve(listener) }()
+	go func() {
+		if *tlsCert != "" {
+			failed <- server.ServeTLS(listener, *tlsCert, *tlsKey)
+			return
+		}
+		failed <- server.Serve(listener)
+	}()
 	defer server.Close()
-	fmt.Printf("everNVR 正在运行 · http://%s/#devices\n", address)
+	if *nas {
+		scheme := "http"
+		if *tlsCert != "" {
+			scheme = "https"
+		}
+		fmt.Printf("手机连接同一个 Wi-Fi 后，在浏览器打开 %s://NAS局域网IP:%d/\n配对码：%s\n", scheme, *port, b.token)
+	} else {
+		fmt.Printf("everNVR 正在运行 · http://%s/#devices\n", address)
+	}
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
 	for {

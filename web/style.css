@@ -57,6 +57,8 @@ nav a[aria-current="page"] { color: var(--mint); background: #183333; font-weigh
 .dot { width: 7px; height: 7px; background: currentColor; border-radius: 50%; flex: none; }
 main { max-width: 1680px; margin: 0 auto; padding: 29px 32px 38px; }
 .page-title { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 24px; }
+.page-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nas-mode .desktop-only { display: none; }
 h1 { font-size: clamp(1.7rem, 3vw, 2.25rem); line-height: 1.24; letter-spacing: .015em; }
 .page-title p { color: var(--muted); margin-top: 8px; line-height: 1.55; }
 h2 { font-size: 1.16rem; line-height: 1.35; }
@@ -201,6 +203,11 @@ dialog .form-error { color: var(--coral); font-size: 14px; margin: 0; }
   .topbar { height: 45px; }
   main { padding-top: 18px; }
   .page-title { align-items: flex-start; flex-wrap: wrap; margin-bottom: 16px; }
+  .page-actions { width: 100%; }
+  .page-actions > * { flex: 1; }
+  .nas-mode .metrics, .nas-mode .event-panel, .nas-mode .breadcrumb { display: none; }
+  .nas-mode .topbar { justify-content: flex-end; }
+  .nas-mode input, .nas-mode select { font-size: 16px; }
   .metrics { margin-bottom: 15px; }
   .metric { flex-direction: column; align-items: flex-start; gap: 6px; min-height: 98px; padding: 8px; }
   .metric small { font-size: 12px; }

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"mime"
 	"net/http"
@@ -19,7 +18,7 @@ func (b *bridge) onvif(w http.ResponseWriter, r *http.Request, origin, localOrig
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+b.token)) != 1 {
+	if !b.authorized(r) {
 		http.Error(w, "配对码无效", http.StatusUnauthorized)
 		return
 	}

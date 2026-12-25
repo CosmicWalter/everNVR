@@ -20,6 +20,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"regexp"
@@ -50,6 +51,7 @@ type bridge struct {
 	static              http.Handler
 	setup               *cameraSetup
 	managed             *managedHost
+	nas                 bool
 }
 
 func token() string {
@@ -213,7 +215,7 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
-	if r.Host != b.host && !(b.host == "127.0.0.1:80" && r.Host == "127.0.0.1") {
+	if !b.acceptsHost(r) {
 		http.Error(w, "无效的本机地址", http.StatusForbidden)
 		return
 	}
@@ -225,13 +227,32 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Vary", "Origin")
 	origin := r.Header.Get("Origin")
-	localOrigin := "http://" + strings.TrimSuffix(b.host, ":80")
-	if origin != "" && origin != localOrigin && origin != pagesOrigin {
+	localOrigin := "http://" + strings.TrimSuffix(r.Host, ":80")
+	if r.TLS != nil {
+		localOrigin = "https://" + strings.TrimSuffix(r.Host, ":443")
+	}
+	if origin != "" && origin != localOrigin && (b.nas || origin != pagesOrigin) {
 		http.Error(w, "来源不受信任", http.StatusForbidden)
 		return
 	}
 	if origin != "" {
 		w.Header().Set("Access-Control-Allow-Origin", origin)
+	}
+	if b.nas {
+		switch r.URL.Path {
+		case "/api/status":
+			if r.Method != http.MethodGet {
+				w.Header().Set("Allow", "GET")
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]bool{"nas": true})
+			return
+		case "/api/session":
+			b.serveSession(w, r, origin, localOrigin)
+			return
+		}
 	}
 	if strings.HasPrefix(r.URL.Path, "/api/setup/") {
 		b.serveCameraSetup(w, r, origin, localOrigin)
@@ -284,7 +305,7 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		b.media(w, r, query)
 		return
 	}
-	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+b.token)) != 1 {
+	if !b.authorized(r) {
 		http.Error(w, "配对码无效", http.StatusUnauthorized)
 		return
 	}
@@ -311,6 +332,30 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "init":
 		b.proxy(w, r, nil, action, false)
 	}
+}
+
+func (b *bridge) acceptsHost(r *http.Request) bool {
+	if !b.nas {
+		return r.Host == b.host || (b.host == "127.0.0.1:80" && r.Host == "127.0.0.1")
+	}
+	peer, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil || !privateAddress(peer) {
+		return false
+	}
+	_, listenPort, _ := net.SplitHostPort(b.host)
+	host, port, err := net.SplitHostPort(r.Host)
+	if err != nil {
+		host, port = strings.Trim(r.Host, "[]"), "80"
+		if r.TLS != nil {
+			port = "443"
+		}
+	}
+	return port == listenPort && privateAddress(host)
+}
+
+func privateAddress(host string) bool {
+	ip, err := netip.ParseAddr(host)
+	return err == nil && localIP(ip.Unmap()) && ip.Zone() == ""
 }
 
 func numericQuery(query url.Values, keys ...string) bool {

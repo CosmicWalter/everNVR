@@ -4,6 +4,12 @@
 
 **[打开 GitHub Pages](https://cosmicwalter.github.io/everNVR/)** · **[桌面安装说明](docs/desktop.md)** · [旧版桥接下载](https://github.com/CosmicWalter/lan-camera-home/releases)
 
+## NAS 和 N100
+
+免费镜像包含 Moonfire 和手机 Web App。飞牛 fnOS、群晖、威联通、OMV 和 N100 Linux 主机可使用同一份 [Compose 模板](compose.yaml)。导入项目后，用手机打开 NAS 地址，凭容器日志里的配对码登录，再搜索摄像头并开始录像。[NAS 安装与配对指南](docs/nas.md)
+
+## 网页演示
+
 首次打开会显示标有「演示」的合成画面。完成配对后，浏览器从本机桥接获取你家里的视频。录像写入 Moonfire 配置的本地磁盘，摄像头账号保持在 Moonfire 内。
 
 ## 桌面录像主机

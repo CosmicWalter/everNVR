@@ -1,0 +1,20 @@
+services:
+  evernvr:
+    image: ghcr.io/cosmicwalter/evernvr:0.7.0
+    network_mode: host
+    restart: unless-stopped
+    stop_grace_period: 25s
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TZ: Asia/Shanghai
+    tmpfs:
+      - /tmp:mode=1777
+    volumes:
+      - evernvr-data:/data
+
+volumes:
+  evernvr-data:

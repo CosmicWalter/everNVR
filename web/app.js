@@ -35,7 +35,9 @@ const demoCameras = [
   ["garage", "车道", "室外"],
 ].map(([uuid, shortName, description], index) => ({ uuid, shortName, description, streams: { main: { record: index < 3 } } }));
 const knownViews = { live: "实时预览", recordings: "录像回放", alerts: "告警事件", devices: "添加摄像头" };
-const localDashboard = location.protocol === "http:" && location.hostname === "127.0.0.1";
+const desktopDashboard = location.protocol === "http:" && location.hostname === "127.0.0.1";
+let nasMode = false;
+const localDashboard = () => desktopDashboard || nasMode;
 const streamNames = { main: "主码流", sub: "子码流", ext: "扩展码流" };
 let page = "live";
 let session;
@@ -87,19 +89,19 @@ function toast(message) {
 }
 
 function cameras() {
-  return snapshot?.cameras ?? demoCameras;
+  return snapshot?.cameras ?? (nasMode ? [] : demoCameras);
 }
 
-async function request(active, path, { signal, payload } = {}) {
+async function request(active, path, { signal, payload, method = payload === undefined ? "GET" : "POST" } = {}) {
   let response;
   try {
-    const auth = { Authorization: "Bearer " + active.token };
+    const auth = active.token ? { Authorization: "Bearer " + active.token } : {};
     response = await fetch(active.base + path, {
-      method: payload === undefined ? "GET" : "POST",
+      method,
       headers: payload === undefined ? auth : { ...auth, "Content-Type": "application/json" },
       body: payload === undefined ? undefined : JSON.stringify(payload),
       cache: "no-store",
-      credentials: "omit",
+      credentials: nasMode ? "same-origin" : "omit",
       redirect: "error",
       signal,
     });
@@ -126,14 +128,14 @@ function cameraPath(uuid, stream, resource) {
 function updateConnection() {
   const connected = Boolean(session);
   $("session-status").classList.toggle("connected", connected);
-  $("session-label").textContent = connected ? (snapshot?.setupOffline ? "已配对 · 录像服务待启动" : "本地已连接") : "演示模式";
+  $("session-label").textContent = connected ? (snapshot?.setupOffline ? "已配对 · 录像服务待启动" : "本地已连接") : (nasMode ? "待配对" : "演示模式");
   $("local-state").textContent = connected ? "桥接已连接" : "等待连接";
   $("reload-cameras").hidden = !connected;
   $("disconnect").hidden = !connected;
   document.querySelectorAll("[data-connect-label]").forEach(label => {
-    label.textContent = connected ? "管理连接" : "连接本地设备";
+    label.textContent = connected ? "管理连接" : (nasMode ? "配对录像主机" : "连接本地设备");
   });
-  $("live-subtitle").textContent = connected ? "画面与录像由你家里的 Moonfire NVR 提供。" : "在一个页面查看家里的摄像头。";
+  $("live-subtitle").textContent = connected ? "录像保存在本机。" : (nasMode ? "配对后即可添加并查看摄像头。" : "在一个页面查看家里的摄像头。");
   $("camera-count").textContent = String(cameras().length);
   $("record-count").textContent = String(cameras().filter(camera => Object.values(camera.streams).some(stream => stream.record)).length);
 }
@@ -260,7 +262,7 @@ function renderCameras() {
     liveCards.set(camera.uuid, card);
     grid.append(card.card);
   }
-  if (!liveCards.size) empty(grid, snapshot?.setupOffline ? "启动 Moonfire 后，点击刷新获取摄像头。" : "Moonfire 还没有配置摄像头。添加摄像头后，点击刷新。");
+  if (!liveCards.size) empty(grid, snapshot?.setupOffline ? "启动录像服务后再刷新。" : "添加摄像头后会在这里显示画面。");
   if (session && page === "live") [...liveCards.values()].filter(card => card.canPlay).slice(0, 4).forEach(card => card.play());
 }
 
@@ -444,6 +446,10 @@ async function loadAlerts() {
   alertRequest?.abort();
   const active = session;
   if (!active) {
+    if (nasMode) {
+      displayAlerts([], "配对后可查看告警。");
+      return;
+    }
     const now = Date.now() * 90;
     displayAlerts([
       { title: "检测到移动", detail: "前门 · 演示事件", time: now - ticks * 60 * 8 },
@@ -514,6 +520,7 @@ function clearDeviceSetup() {
   $("profile-results").replaceChildren();
   $("profile-panel").hidden = true;
   cameraWriteRequest?.abort();
+  cameraWriteRequest = undefined;
   $("camera-write-form").reset();
   $("camera-write-status").textContent = "";
   $("setup-preview").hidden = true;
@@ -524,20 +531,21 @@ function clearDeviceSetup() {
 }
 
 function updateDevices() {
-  const paired = localDashboard && session?.base === location.origin;
-  $("devices-remote").hidden = localDashboard;
-  $("devices-unpaired").hidden = !localDashboard || paired;
+  const paired = localDashboard() && session?.base === location.origin;
+  $("devices-remote").hidden = localDashboard();
+  $("devices-unpaired").hidden = !localDashboard() || paired;
   $("devices-local").hidden = !paired;
   $("camera-write-panel").hidden = !paired || !session.setupEnabled;
   $("camera-write-instructions").textContent = session?.managed
     ? "选择录像目录和容量。保存后，everNVR 会短暂重启录像服务，使新摄像头生效。"
     : "添加时请停止 Moonfire 录像服务，保持本机桥接运行。保存后重新启动 Moonfire。";
   $("devices-local-link").href = (session?.base || "http://127.0.0.1:8787") + "/#devices";
+  if (nasMode && paired && session.setupEnabled && $("setup-storage").disabled && !cameraWriteRequest) loadSetupFolders();
 }
 
 async function scanDevices(event) {
   const active = session;
-  if (!localDashboard || active?.base !== location.origin) return;
+  if (!localDashboard() || active?.base !== location.origin) return;
   const control = event.currentTarget;
   const run = new AbortController();
   scanRequest = run;
@@ -572,7 +580,7 @@ async function scanDevices(event) {
 async function loadProfiles(event) {
   event.preventDefault();
   const active = session;
-  if (!localDashboard || active?.base !== location.origin) return;
+  if (!localDashboard() || active?.base !== location.origin) return;
   const run = new AbortController();
   profileRequest = run;
   const status = $("onvif-status");
@@ -590,6 +598,17 @@ async function loadProfiles(event) {
     if (run.signal.aborted) return;
     status.textContent = "";
     $("onvif-model").textContent = [inventory.manufacturer, inventory.model].filter(Boolean).join(" ");
+    if (nasMode && active.setupEnabled) {
+      const streams = inventory.profiles.filter(profile => profile.rtsp);
+      const main = streams.find(profile => profile.encoding?.toUpperCase() === "H264") ?? streams[0];
+      if (main) {
+        $("setup-main").value = main.rtsp;
+        $("setup-user").value = payload.username;
+        $("setup-password").value = payload.password;
+        if (!$("setup-camera-name").value) $("setup-camera-name").value = [inventory.manufacturer, inventory.model].filter(Boolean).join(" ").slice(0, 48);
+        $("onvif-status").textContent = "已填入推荐码流。在下方确认摄像头名称并开始录像。";
+      }
+    }
     inventory.profiles.forEach((profile, index) => {
       const label = node("label");
       const resolution = profile.width && profile.height ? profile.width + " × " + profile.height : "";
@@ -641,7 +660,7 @@ async function loadProfiles(event) {
 
 async function writeCameraRequest(path, payload, handle) {
   const active = session;
-  if (!localDashboard || active?.base !== location.origin || !active.setupEnabled) return;
+  if (!localDashboard() || active?.base !== location.origin || !active.setupEnabled) return;
   cameraWriteRequest?.abort();
   const run = new AbortController();
   cameraWriteRequest = run;
@@ -657,6 +676,7 @@ async function writeCameraRequest(path, payload, handle) {
     if (!run.signal.aborted) status.textContent = error.message;
   } finally {
     if (run === cameraWriteRequest && !run.signal.aborted) {
+      cameraWriteRequest = undefined;
       $("setup-folders").disabled = false;
       $("setup-save").disabled = $("setup-storage").disabled;
     }
@@ -690,7 +710,7 @@ function saveSetupCamera(event) {
     username: $("setup-user").value, password: password.value,
     storageId: Number($("setup-storage").value), retainGiB: Number($("setup-retention").value),
   };
-  password.value = "";
+  if (!nasMode) password.value = "";
   void writeCameraRequest("cameras", payload, (_, status) => {
     const storage = $("setup-storage").value;
     form.reset();
@@ -759,14 +779,15 @@ $("record-player").addEventListener("error", () => {
 $("connect-form").addEventListener("submit", async event => {
   event.preventDefault();
   const submit = event.submitter;
-  const active = { token: $("connect-token").value.trim(), base: new URL("http://127.0.0.1:" + Number($("connect-port").value)).origin };
+  const base = nasMode ? location.origin : "http://127.0.0.1:" + Number($("connect-port").value);
+  const active = { token: $("connect-token").value.trim(), base };
   const run = new AbortController();
   connectRequest = run;
   $("connect-error").textContent = "正在连接…";
   submit.disabled = true;
   try {
     const signal = AbortSignal.any([run.signal, AbortSignal.timeout(20000)]);
-    if (localDashboard && active.base === location.origin) {
+    if (localDashboard() && active.base === location.origin) {
       const setup = await request(active, "/api/setup/info", { signal, payload: {} })
         .then(response => response.json()).catch(() => undefined);
       active.setupEnabled = setup?.enabled === true;
@@ -776,6 +797,11 @@ $("connect-form").addEventListener("submit", async event => {
       if (page !== "devices" || !active.setupEnabled || signal.aborted) throw error;
       return { cameras: [], signals: [], setupOffline: true };
     });
+    if (nasMode) {
+      await request(active, "/api/session", { method: "POST", signal });
+      delete active.token;
+      if (!inventory.cameras.length) location.hash = "#devices";
+    }
     if (!run.signal.aborted) {
       setSession(active, inventory);
       $("setup-dialog").close();
@@ -787,7 +813,19 @@ $("connect-form").addEventListener("submit", async event => {
     submit.disabled = false;
   }
 });
-$("disconnect").addEventListener("click", () => {
+$("disconnect").addEventListener("click", async event => {
+  const control = event.currentTarget;
+  if (nasMode) {
+    control.disabled = true;
+    try {
+      await request(session, "/api/session", { method: "DELETE", signal: AbortSignal.timeout(10000) });
+    } catch (error) {
+      $("connect-error").textContent = error.message;
+      return;
+    } finally {
+      control.disabled = false;
+    }
+  }
   setSession(undefined, undefined);
   $("setup-dialog").close();
   toast("已断开本地连接");
@@ -816,6 +854,60 @@ window.addEventListener("hashchange", changeView);
 window.setInterval(() => {
   if (session && (page === "live" || page === "alerts") && !document.hidden) void loadAlerts();
 }, 30000);
-if (location.hostname === "127.0.0.1" && location.port) $("connect-port").value = location.port;
+if (desktopDashboard && location.port) $("connect-port").value = location.port;
+let installPrompt;
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  installPrompt = event;
+  $("install-app").hidden = false;
+});
+$("install-app").addEventListener("click", async () => {
+  if (!installPrompt) {
+    $("install-dialog").showModal();
+    return;
+  }
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = undefined;
+  $("install-app").hidden = !nasMode;
+});
+window.addEventListener("appinstalled", () => { $("install-app").hidden = true; });
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(() => {});
+}
 decorate(document);
-setSession(undefined, undefined);
+
+async function openDashboard() {
+  if (!location.hostname.endsWith("github.io")) {
+    const active = { base: location.origin };
+    try {
+      const status = await data(active, "/api/status", AbortSignal.timeout(5000));
+      nasMode = status.nas === true;
+    } catch {
+      // Static demos and desktop bridges do not advertise NAS mode.
+    }
+    if (nasMode) {
+      document.body.classList.add("nas-mode");
+      $("setup-heading").textContent = "配对录像主机";
+      $("device-pair-help").textContent = "使用 NAS 容器日志中的配对码。";
+      $("desktop-pair-intro").hidden = true;
+      $("desktop-pair-steps").hidden = true;
+      $("nas-pair-intro").hidden = false;
+      $("connect-port-field").hidden = true;
+      $("connect-port").required = false;
+      $("install-app").hidden = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+      try {
+        const inventory = await data(active, "/api/", AbortSignal.timeout(10000));
+        active.setupEnabled = active.managed = true;
+        if (!inventory.cameras.length && !location.hash) location.hash = "#devices";
+        setSession(active, inventory);
+        return;
+      } catch {
+        // A new phone starts on the pairing page.
+      }
+    }
+  }
+  if (!session) setSession(undefined, undefined);
+}
+
+void openDashboard();

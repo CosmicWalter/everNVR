@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -232,7 +231,7 @@ func (b *bridge) serveCameraSetup(w http.ResponseWriter, r *http.Request, origin
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+b.token)) != 1 {
+	if !b.authorized(r) {
 		http.Error(w, "配对码无效", http.StatusUnauthorized)
 		return
 	}

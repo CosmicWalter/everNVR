@@ -6,16 +6,20 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' http://127.0.0.1:*; media-src 'self' blob: http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0d171f">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="description" content="家庭局域网摄像头的开源控制台，基于 Moonfire NVR。">
   <title>everNVR · 家庭摄像头控制台</title>
   <link rel="icon" href="./icon.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">跳到内容</a>
   <aside class="sidebar">
-    <a class="identity" href="#live"><span class="logomark" data-icon="lens"></span><span><strong>everNVR</strong><small>家庭摄像头控制台</small></span></a>
+      <a class="identity" href="#live"><span class="logomark" data-icon="lens"></span><span><strong>everNVR</strong><small>家庭摄像头控制台</small></span></a>
     <nav aria-label="控制台">
       <p class="nav-caption">工作台</p>
       <a href="#live" data-view="live"><span data-icon="camera"></span>实时预览</a>
@@ -40,7 +44,10 @@
       <section id="live-page" aria-labelledby="live-heading">
         <div class="page-title">
           <div><h1 id="live-heading">实时预览</h1><p id="live-subtitle">在一个页面查看家里的摄像头。</p></div>
-          <button type="button" class="primary" data-connect><span data-icon="link"></span><span data-connect-label>连接本地设备</span></button>
+          <div class="page-actions">
+            <button id="install-app" type="button" class="secondary" hidden><span data-icon="download"></span>安装手机 App</button>
+            <button type="button" class="primary" data-connect><span data-icon="link"></span><span data-connect-label>连接本地设备</span></button>
+          </div>
         </div>
         <div class="metrics" aria-label="摄像头概况">
           <div class="metric"><span class="metric-icon mint" data-icon="camera"></span><div><small>摄像头</small><strong id="camera-count">4</strong></div></div>
@@ -82,9 +89,9 @@
       </section>
       <section id="devices-page" hidden aria-labelledby="devices-heading">
         <div class="page-title">
-          <div><h1 id="devices-heading">添加摄像头</h1><p>从 ONVIF 设备读取可用码流，再把所选地址添加到 Moonfire。</p></div>
+          <div><h1 id="devices-heading">添加摄像头</h1><p id="devices-subtitle">搜索 ONVIF 摄像头，或直接输入 RTSP 地址。</p></div>
           <div class="camera-actions">
-            <a class="secondary" href="https://github.com/CosmicWalter/everNVR/blob/main/docs/vendor-sdk.md" target="_blank" rel="noopener">品牌 SDK 接入</a>
+            <a class="secondary desktop-only" href="https://github.com/CosmicWalter/everNVR/blob/main/docs/vendor-sdk.md" target="_blank" rel="noopener">品牌 SDK 接入</a>
             <a class="secondary" href="#live">回到预览</a>
           </div>
         </div>
@@ -96,14 +103,14 @@
         </div>
         <div id="devices-unpaired" class="device-section" hidden>
           <h2>配对本机桥接</h2>
-          <p>使用桥接终端显示的配对码。</p>
+          <p id="device-pair-help">使用桥接终端显示的配对码。</p>
           <button class="primary" type="button" data-connect><span data-icon="link"></span>立即配对</button>
         </div>
         <div id="devices-local" hidden>
           <div class="device-setup-grid">
             <section class="device-section">
               <h2>搜索局域网</h2>
-              <p>确认电脑和摄像头位于同一网段，并已在摄像头设置中启用 ONVIF。</p>
+              <p>让录像主机和摄像头处于同一网段，在摄像头上启用 ONVIF。</p>
               <button id="scan-devices" class="secondary" type="button"><span data-icon="search"></span>搜索摄像头</button>
               <p id="scan-status" role="status"></p>
               <div id="device-results"></div>
@@ -127,7 +134,7 @@
             <a href="https://github.com/CosmicWalter/everNVR#添加-onvif-摄像头" target="_blank" rel="noopener">查看 Moonfire 配置步骤</a>
           </section>
           <section id="camera-write-panel" class="device-section" hidden aria-labelledby="camera-write-heading">
-            <h2 id="camera-write-heading">保存到 Moonfire</h2>
+            <h2 id="camera-write-heading">添加并开始录像</h2>
             <p id="camera-write-instructions">添加时请停止 Moonfire 录像服务，保持本机桥接运行。保存后重新启动 Moonfire。</p>
             <form id="camera-write-form">
               <label>摄像头名称<input id="setup-camera-name" required maxlength="48" placeholder="例如 前门"></label>
@@ -152,17 +159,23 @@
   <dialog id="setup-dialog" aria-labelledby="setup-heading">
     <div class="dialog-top"><span class="metric-icon mint" data-icon="link"></span><button type="button" class="icon-button" data-close aria-label="关闭"><span data-icon="close"></span></button></div>
     <h2 id="setup-heading">连接本地设备</h2>
-    <p>在运行浏览器的电脑上启动everNVR桥接。Moonfire 可以运行在同一台电脑，或通过 SSH 转发连接家里的录像服务器。</p>
-    <ol class="setup-steps">
+    <p id="desktop-pair-intro">在运行浏览器的电脑上启动 everNVR 桥接。</p>
+    <p id="nas-pair-intro" hidden>在 NAS 的 Docker 管理器中打开 everNVR 的日志，复制「配对码」。</p>
+    <ol id="desktop-pair-steps" class="setup-steps">
       <li><a href="https://github.com/CosmicWalter/everNVR/blob/main/docs/desktop.md" target="_blank" rel="noopener">安装并启动 everNVR</a>。</li>
       <li>输入终端显示的配对码。浏览器提示访问本地网络时，选择允许。</li>
     </ol>
     <form id="connect-form">
-      <label>桥接端口<input id="connect-port" type="number" inputmode="numeric" min="1" max="65535" value="8787" required></label>
-      <label>配对码<input id="connect-token" type="password" required autocomplete="off" spellcheck="false" placeholder="粘贴终端里的配对码"></label>
+      <label id="connect-port-field">桥接端口<input id="connect-port" type="number" inputmode="numeric" min="1" max="65535" value="8787" required></label>
+      <label>配对码<input id="connect-token" type="password" required autocomplete="off" spellcheck="false" placeholder="粘贴配对码"></label>
       <p id="connect-error" role="status" class="form-error"></p>
       <div class="dialog-actions"><button type="button" class="secondary" id="disconnect" hidden>断开连接</button><button type="submit" class="primary"><span data-icon="link"></span>连接</button></div>
     </form>
+  </dialog>
+  <dialog id="install-dialog" aria-labelledby="install-heading">
+    <div class="dialog-top"><h2 id="install-heading">添加到手机主屏幕</h2><button type="button" class="icon-button" data-close aria-label="关闭"><span data-icon="close"></span></button></div>
+    <p>iPhone：在 Safari 点「分享」→「添加到主屏幕」。</p>
+    <p>Android：在浏览器菜单点「添加到主屏幕」或「安装应用」。</p>
   </dialog>
   <dialog id="player-dialog" class="player-dialog" aria-labelledby="player-heading">
     <div class="dialog-top"><h2 id="player-heading"></h2><button type="button" class="icon-button" data-close aria-label="关闭播放器"><span data-icon="close"></span></button></div>

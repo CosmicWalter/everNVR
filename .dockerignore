@@ -1,0 +1,10 @@
+**
+!*.go
+!go.mod
+!go.sum
+!LICENSE
+!web/
+!web/**
+!packaging/
+!packaging/moonfire/
+!packaging/moonfire/recording-dir.patch

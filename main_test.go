@@ -93,6 +93,57 @@ func TestBridgeAccess(t *testing.T) {
 	}
 }
 
+func TestNASPairing(t *testing.T) {
+	b := fixture(t, func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"cameras":[],"permissions":{"viewVideo":true}}`)
+	})
+	b.host, b.nas = "0.0.0.0:8787", true
+	const base = "http://192.168.1.10:8787"
+	call := func(method, target, origin, token, peer string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, target, nil)
+		req.RemoteAddr = peer
+		req.Header.Set("Origin", origin)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		b.ServeHTTP(w, req)
+		return w
+	}
+	const peer = "192.168.1.20:12400"
+	pair := call("POST", base+"/api/session", base, b.token, peer, nil)
+	cookies := pair.Result().Cookies()
+	if pair.Code != 204 || len(cookies) != 1 || !cookies[0].HttpOnly ||
+		cookies[0].SameSite != http.SameSiteStrictMode || strings.Contains(cookies[0].Value, b.token) {
+		t.Fatal("NAS pairing did not issue a protected session", pair.Code)
+	}
+	for _, test := range []struct {
+		method, target, origin, remote string
+		cookie                         *http.Cookie
+		code                           int
+	}{
+		{"GET", base + "/api/", "", peer, cookies[0], 200},
+		{"GET", base + "/api/", "", peer, nil, 401},
+		{"POST", base + "/api/setup/info", base, peer, cookies[0], 200},
+		{"POST", base + "/api/setup/info", "", peer, cookies[0], 403},
+		{"GET", base + "/api/", pagesOrigin, peer, cookies[0], 403},
+		{"GET", "http://example.org:8787/api/", "", peer, cookies[0], 403},
+		{"GET", base + "/api/", "", "203.0.113.10:12000", cookies[0], 403},
+		{"GET", "http://192.168.1.11:8787/api/", "", peer, cookies[0], 401},
+	} {
+		if w := call(test.method, test.target, test.origin, "", test.remote, test.cookie); w.Code != test.code {
+			t.Errorf("%s %s %s: got %d, want %d", test.method, test.target, test.origin, w.Code, test.code)
+		}
+	}
+	logout := call("DELETE", base+"/api/session", base, "", peer, cookies[0])
+	if cleared := logout.Result().Cookies(); logout.Code != 204 || len(cleared) != 1 || cleared[0].MaxAge >= 0 {
+		t.Fatal("disconnect did not clear the browser session")
+	}
+}
+
 func TestMediaTicketRangeAndTampering(t *testing.T) {
 	b := fixture(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != testCameraPath+"view.mp4" || r.URL.RawQuery != "s=12-14%402" ||

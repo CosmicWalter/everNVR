@@ -1,0 +1,75 @@
+name: NAS image
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/cosmicwalter/evernvr
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Build and test image
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=${VERSION#v}" \
+            -t "$IMAGE:${VERSION#v}-$ARCH" .
+          docker run -d --name evernvr-ci --network host -v evernvr-ci:/data "$IMAGE:${VERSION#v}-$ARCH"
+          trap 'docker rm -f evernvr-ci >/dev/null; docker volume rm evernvr-ci >/dev/null' EXIT
+          base=http://127.0.0.1:8787
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 2 "$base/api/status" | jq -e .nas
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/api/")" = 401
+          pairing=$(docker exec evernvr-ci evernvr pairing-code -data /data)
+          echo "::add-mask::$pairing"
+          curl -fsS -X POST -H "Origin: $base" -H "Authorization: Bearer $pairing" \
+            -c /tmp/evernvr-ci.cookies "$base/api/session"
+          curl -fsS -b /tmp/evernvr-ci.cookies "$base/api/" | jq -e '.cameras == []'
+          curl -fsS -b /tmp/evernvr-ci.cookies -H "Origin: $base" -d '{}' \
+            "$base/api/setup/storage" | jq -e 'length == 1'
+          docker restart evernvr-ci
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 2 -b /tmp/evernvr-ci.cookies "$base/api/" | jq -e '.cameras == []'
+          docker tag "$IMAGE:${VERSION#v}-$ARCH" "$IMAGE:${VERSION#v}"
+          docker save "$IMAGE:${VERSION#v}" | gzip -1 > "evernvr-$ARCH.tar.gz"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: evernvr-${{ matrix.arch }}
+          path: evernvr-${{ matrix.arch }}.tar.gz
+      - name: Push tested image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:${VERSION#v}-$ARCH"
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Publish multi-platform tag
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          version=${VERSION#v}
+          docker buildx imagetools create -t "$IMAGE:$version" "$IMAGE:$version-amd64" "$IMAGE:$version-arm64"
+          docker buildx imagetools inspect "$IMAGE:$version"
